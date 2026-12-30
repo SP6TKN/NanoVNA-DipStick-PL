@@ -52,6 +52,9 @@ static dt_prim_t *add(uint8_t type, dt_color_t c) {
 }
 
 void dt_gfx_begin(dt_color_t background) {
+#ifdef DT_SIM_PL
+  { extern void sim_text_begin(void); sim_text_begin(); }
+#endif
   n_prims = n_points = n_text = overflow = 0;
   bg_color = background;
 }
@@ -150,31 +153,15 @@ void dt_polyline(const int16_t *xy, int n, int thick, dt_color_t c) {
   p->x -= thick; p->y -= thick; p->w += 2 * thick; p->h += 2 * thick;
 }
 
-// UTF-8 input is translated to compact internal glyph slots 0x85..0x96.
-// The display font remains byte-indexed, keeping the renderer small on the MCU.
-static uint8_t text_next(const char **src) {
-  const uint8_t *p = (const uint8_t *)*src;
-  uint32_t cp; uint8_t out;
-  // Bytes 0x80..0x84 are reserved internal glyphs (degree, dot, range, etc.).
-  // Keep them intact; treating them as malformed UTF-8 would render '?'.
-  if (p[0] >= 0x80 && p[0] <= 0x84) { *src += 1; return p[0]; }
-  if (p[0] < 0x80) { *src += 1; return p[0]; }
-  if ((p[0] & 0xE0) == 0xC0 && (p[1] & 0xC0) == 0x80) { cp = ((p[0] & 0x1F) << 6) | (p[1] & 0x3F); *src += 2; }
-  else if ((p[0] & 0xF0) == 0xE0 && (p[1] & 0xC0) == 0x80 && (p[2] & 0xC0) == 0x80) { cp = ((p[0] & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F); *src += 3; }
-  else { *src += 1; return '?'; }
-  switch (cp) {
-    case 0x0105: out=0x85; break; case 0x0107: out=0x86; break; case 0x0119: out=0x87; break;
-    case 0x0142: out=0x88; break; case 0x0144: out=0x89; break; case 0x00F3: out=0x8A; break;
-    case 0x015B: out=0x8B; break; case 0x017A: out=0x8C; break; case 0x017C: out=0x8D; break;
-    case 0x0104: out=0x8E; break; case 0x0106: out=0x8F; break; case 0x0118: out=0x90; break;
-    case 0x0141: out=0x91; break; case 0x0143: out=0x92; break; case 0x00D3: out=0x93; break;
-    case 0x015A: out=0x94; break; case 0x0179: out=0x95; break; case 0x017B: out=0x96; break;
-    default: out='?'; break;
-  }
-  return out;
+// Polish letters come as ISO-8859-2 codes (-fexec-charset); the fonts keep them in slots 0x85-0x96
+static uint8_t pl_slot(uint8_t ch) {
+  static const uint8_t pl[18] = {0xA1, 0xC6, 0xCA, 0xA3, 0xD1, 0xD3, 0xA6, 0xAC, 0xAF, 0xB1, 0xE6, 0xEA, 0xB3, 0xF1, 0xF3, 0xB6, 0xBC, 0xBF};
+  for (int i = 0; i < 18; i++) if (pl[i] == ch) return (uint8_t)(0x85 + i);
+  return '?';
 }
 
 static const dt_glyph_t *glyph(const dt_font_t *f, uint8_t ch) {
+  if (ch >= 0xA1) ch = pl_slot(ch);
   if (ch < f->first || ch > f->last) ch = '?';
   if (ch < f->first || ch > f->last) return NULL;
   return &f->g[ch - f->first];
@@ -182,9 +169,8 @@ static const dt_glyph_t *glyph(const dt_font_t *f, uint8_t ch) {
 
 static int text_width_px(const dt_font_t *f, const char *s) {
   int w = 0;
-  while (*s) {
-    uint8_t ch = text_next(&s);
-    const dt_glyph_t *g = glyph(f, ch);
+  for (; *s; s++) {
+    const dt_glyph_t *g = glyph(f, (uint8_t)*s);
     if (g) w += g->adv;
   }
   return w;
@@ -206,6 +192,10 @@ void dt_text(int x, int y, const dt_font_t *f, dt_color_t c, int align, const ch
   // A font's height is in layout pixels; scaled glyphs can round a pixel or two past it
   p->x = x; p->y = DT_PX(y); p->w = w; p->h = DT_SCALE2 == 2 ? f->height : DT_PX(f->height) + 2;
   p->u.t.f = f; p->u.t.s = s;
+#ifdef DT_SIM_PL                      // symulator sprawdza, czy napisy sie mieszcza
+  { extern int sim_nog; sim_nog = 0; for (const char *c = s; *c; c++) { char o[2] = {*c, 0}; if (!dt_text_width(f, o)) sim_nog = 1; } }
+  { extern void sim_text(int x, int y, int w, int h, const char *s); sim_text(x, y, w, f->height, s); }
+#endif
 }
 
 //------------------------------------------------------------------------------
@@ -287,10 +277,8 @@ static void draw_glyph(int gx, int gy, const dt_font_t *f, const dt_glyph_t *g, 
 
 static void draw_text(const dt_prim_t *p) {
   int x = p->x;
-  const char *s = p->u.t.s;
-  while (*s) {
-    uint8_t ch = text_next(&s);
-    const dt_glyph_t *g = glyph(p->u.t.f, ch);
+  for (const char *s = p->u.t.s; *s; s++) {
+    const dt_glyph_t *g = glyph(p->u.t.f, (uint8_t)*s);
     if (!g) continue;
     draw_glyph(x + g->xo, p->y + g->yo, p->u.t.f, g, p->c);
     x += g->adv;

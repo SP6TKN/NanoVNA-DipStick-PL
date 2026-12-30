@@ -1,18 +1,5 @@
-﻿*~
-.DS_Store
-.dep
-build*
-test
-python
-*.ipynb
-TAGS
-.emacs-dirvars
-*png
-NANOVNA_V2/mculib/
-
-# Pliki tworzone podczas kompilacji
-*.o
-*.d
-*.elf
-*.map
-*.hex
+NANOVNA_V2/libopencm3/
+NANOVNA_V2/build/
+NANOVNA_V2/build28/
+tools/sim/out/
+tools/sim/dt_sim*

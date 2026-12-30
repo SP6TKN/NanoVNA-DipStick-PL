@@ -44,10 +44,10 @@ const dt_band_t dt_bands[DT_BANDS_ALL] = {
   {863000000, 870000000, "LoRa 868"},
   {902000000, 928000000, "LoRa 915"},
   // Other services (antenna checks)
-  {118000000, 137000000, "Airband"},
-  {151820000, 154600000, "MURS"},
-  {156000000, 162025000, "Marine"},
-  {462550000, 467725000, "GMRS/FRS"},
+  {118000000, 137000000, "Lotnicze"},
+  {444100000, 448100000, "PMR446"},
+  {156000000, 162025000, "Morskie"},
+  { 70000000,  70500000, "4m"},
   { 26965000,  27405000, "CB"},
 #if DT_BAND_COUNT > 24
   // ADS-B aircraft receivers (from chevybowtie's pull request #104): the V2 family and DipStick Lite.
@@ -59,7 +59,7 @@ const dt_band_t dt_bands[DT_BANDS_ALL] = {
 #endif
 #ifdef DT_CUSTOM_RANGE
   // The range the user typed (DT_BAND_CUSTOM). Its edges are dt_custom_lo and dt_custom_hi.
-  {0, 0, "Custom"},
+  {0, 0, "Własny"},
 #endif
 };
 
@@ -114,9 +114,9 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
-    /* MURS  */ {        0,         0,         0,         0, 153210000UL },
+    /* PMR446*/ {        0,         0,         0,         0, 446100000UL },
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
-    /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
+    /* 4m    */ {        0,         0,  70200000UL,         0,  70275000UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
 #if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
@@ -144,9 +144,9 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
-    /* MURS  */ {        0,         0,         0,         0, 153210000UL },
+    /* PMR446*/ {        0,         0,         0,         0, 446100000UL },
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
-    /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
+    /* 4m    */ {        0,         0,  70200000UL,         0,  70275000UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
 #if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
@@ -174,9 +174,9 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
     /* LoRa868*/{        0, 866500000UL,         0,         0,         0 },
     /* LoRa915*/{        0, 915000000UL,         0,         0,         0 },
     /* Air   */ {        0,         0,         0, 127500000UL,         0 },
-    /* MURS  */ {        0,         0,         0,         0, 153210000UL },
+    /* PMR446*/ {        0,         0,         0,         0, 446100000UL },
     /* Marine*/ {        0,         0,         0,         0, 159012500UL },
-    /* GMRS  */ {        0,         0,         0,         0, 465137500UL },
+    /* 4m    */ {        0,         0,  70200000UL,         0,  70275000UL },
     /* CB    */ {        0,         0,  27385000UL,  27185000UL,         0 },
 #if DT_BAND_COUNT > 24
     /* ADS978*/ {        0, 978000000UL,         0,         0,         0 },
@@ -186,7 +186,7 @@ static const freq_t dt_mode_hz[3][DT_BAND_COUNT][DT_MODE_COUNT - 1] = {
 };
 
 static const char *const dt_mode_names[DT_MODE_COUNT] = {
-  "BAND", "CW", "DIGITAL", "SSB", "AM", "FM"
+  "ŚRODEK", "CW", "CYFROWE", "SSB", "AM", "FM"
 };
 static const char *const dt_itu_names[4] = { "Region 2", "Region 1", "Region 2", "Region 3" };
 
@@ -548,7 +548,11 @@ void dt_filter_analyze(dt_filter_t *r, float ref) {
   r->peak_db = pk;
   r->notch_db = mn; r->f_notch = getFrequency(im);
   r->f_lo = frequency0; r->f_hi = frequency1;
+#ifdef DT_DEEPVNA
+  if (n < 3 || pk < -50.0f) { r->type = DT_FILT_NOSIG; return; }   // a 40 dB pad reads 40-41 dB here (#52); PORT 2's floor is near -60 dB
+#else
   if (n < 3 || pk < -40.0f) { r->type = DT_FILT_NOSIG; return; }
+#endif
   float lim = pk - 3.0f;
   int a = ip, b = ip;
   if (dt_s21_db(0) >= lim && dt_s21_db(n - 1) >= lim) {
@@ -644,12 +648,54 @@ static uint8_t dt_coax_stride;
 static int8_t  dt_coax_slot = -1;
 static uint16_t dt_coax_n;
 
+#ifdef DT_DEEPVNA
+static bool dt_coax_sweep(int slot) {                   // false if the calibration or the sweep failed
+  if (load_properties(slot) != 0) return false;
+  dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
+  return dt_sweep_fresh;
+}
+#else
 static void dt_coax_sweep(int slot) {
   load_properties(slot);
   dt_sweep_now(cal_frequency0, cal_frequency1, SWEEP_POINTS_MAX);
 }
+#endif
 
 #define DT_COAX_VHF_MAX_M (SWEEP_POINTS_MAX >= 201 ? 10.0f : 5.0f)
+#ifdef DT_DEEPVNA
+int dt_coaxtest_open(dt_cable_t *c) {
+  int sa = dt_cal_slot_for(3000000, 28000000), sb = dt_cal_slot_for(50000000, 200000000);
+  c->flags = 0;
+  dt_coax_slot = -1;
+  if (sa < 0 && sb < 0) return -1;
+  int s = sa >= 0 ? sa : sb;
+  if (!dt_coax_sweep(s)) return -1;
+  dt_cable_analyze(c, s == sa ? 3600000 : 50000000, s == sa ? 28000000 : 146000000);
+  // Short cables: the VHF/UHF sweep turns the phase further, so it reads finer. Its
+  // points are far apart, though: past about 17 m (201 points) or 8.6 m (101) the phase
+  // turns too far between two of them to follow, and just short of that a cable read as
+  // shorted. So only cables well inside that go to it, and HF is kept if it is not clean.
+  if (s == sa && sb >= 0 && (c->flags & DT_CABLE_VALID) && !(c->flags & DT_CABLE_ALIAS) &&
+      299792458.0f * 0.66f * c->delay / 2 < DT_COAX_VHF_MAX_M) {
+    uint8_t hf_end = c->flags & DT_CABLE_SHORT;
+    if (!dt_coax_sweep(sb)) { c->flags = 0; return -1; }
+    dt_cable_analyze(c, 50000000, 146000000);
+    if ((c->flags & (DT_CABLE_VALID | DT_CABLE_ALIAS)) == DT_CABLE_VALID && (c->flags & DT_CABLE_SHORT) == hf_end) s = sb;
+    else { if (!dt_coax_sweep(sa)) { c->flags = 0; return -1; } dt_cable_analyze(c, 3600000, 28000000); }
+  }
+  dt_coax_stride = (uint8_t)((sweep_points + DT_COAX_KEEP - 1) / DT_COAX_KEEP);
+  dt_coax_n = (sweep_points + dt_coax_stride - 1) / dt_coax_stride;
+  for (int i = 0; i < dt_coax_n; i++)
+    for (int k = 0; k < 2; k++) {
+      float v = measured[0][i * dt_coax_stride][k];
+      if (v > 1.0f) v = 1.0f;
+      if (v < -1.0f) v = -1.0f;
+      dt_open_g[i][k] = (int16_t)(v * 32000.0f);
+    }
+  dt_coax_slot = s;
+  return s;
+}
+#else
 int dt_coaxtest_open(dt_cable_t *c) {
   int sa = dt_cal_slot_for(3000000, 28000000), sb = dt_cal_slot_for(50000000, 200000000);
   c->flags = 0;
@@ -682,6 +728,7 @@ int dt_coaxtest_open(dt_cable_t *c) {
   dt_coax_slot = s;
   return s;
 }
+#endif
 
 // Impedance from a reflection, against the 50 ohm calibration load
 static void dt_g2z(float gr, float gi, float *zr, float *zi) {
@@ -692,6 +739,28 @@ static void dt_g2z(float gr, float gi, float *zr, float *zi) {
   *zi = 50.0f * (gi * dr + nr * gi) / d;
 }
 
+#ifdef DT_DEEPVNA
+float dt_coaxtest_z0(dt_cable_t *c) {
+  c->flags = 0;
+  if (dt_coax_slot < 0) return 0;
+  if (!dt_coax_sweep(dt_coax_slot)) return -1;
+  dt_cable_analyze(c, frequency0, frequency1);
+  if (!(c->flags & DT_CABLE_VALID) || !(c->flags & DT_CABLE_SHORT) || (c->flags & DT_CABLE_LOADED)) return -1;
+  int k = 0;
+  float sum = 0;
+  for (int i = 0; i < dt_coax_n && i * dt_coax_stride < sweep_points; i++) {
+    float or_, oi, sr, si;
+    int j = i * dt_coax_stride;
+    dt_g2z(dt_open_g[i][0] / 32000.0f, dt_open_g[i][1] / 32000.0f, &or_, &oi);
+    dt_g2z(measured[0][j][0], measured[0][j][1], &sr, &si);
+    float mo = vna_sqrtf(or_ * or_ + oi * oi), ms = vna_sqrtf(sr * sr + si * si);
+    if (mo < 1e-3f || ms < 0.1f * mo || ms > 10.0f * mo) continue;
+    sum += vna_sqrtf(mo * ms);
+    k++;
+  }
+  return k >= 5 ? sum / k : 0;
+}
+#else
 float dt_coaxtest_z0(dt_cable_t *c) {
   c->flags = 0;
   if (dt_coax_slot < 0) return 0;
@@ -712,6 +781,7 @@ float dt_coaxtest_z0(dt_cable_t *c) {
   }
   return k >= 5 ? sum / k : 0;
 }
+#endif
 
 int dt_band_cal_slot(int b) {
   if (b < 0 || b >= DT_BANDS_ALL) return -1;
@@ -747,11 +817,19 @@ void dt_tune_reset(void) { dt_tune_slot = -2; }
 // Returns the slot in use, or -1 if no calibration covers f.
 int dt_tune_set(freq_t f) {
   int slot = dt_find_cal_slot(f, f);
+#ifdef DT_DEEPVNA
+  // Do not retain correction from an unrelated range, or cache a failed load.
+  // The Tune UI already identifies raw measurements as NO CAL.
+  if (slot >= 0 && (slot != dt_tune_slot || !(cal_status & CALSTAT_APPLY)) &&
+      load_properties(slot) != 0) slot = -1;
+  if (slot < 0) cal_status &= ~CALSTAT_APPLY;
+#else
   if (slot >= 0 && slot != dt_tune_slot) load_properties(slot);
 #ifdef DT_TUNE_UNCAL
   // Nothing covers f: do not keep correcting with the calibration of another range, whose
   // error terms mean nothing here and could read "No load" on any antenna (#165, #147)
   if (slot < 0) cal_status &= ~CALSTAT_APPLY;
+#endif
 #endif
   dt_tune_slot = slot;
   set_sweep_points(SWEEP_POINTS_MIN);
@@ -934,8 +1012,16 @@ int dt_select_band(int b) {
   int slot = dt_find_cal_slot(start, stop);
   if (slot < 0) slot = dt_find_cal_slot(lo, hi);
   DT_LOG("band %d slot %d", b, slot);
+#ifdef DT_DEEPVNA
+  if (slot >= 0 && load_properties(slot) != 0) slot = -1;
+  if (slot >= 0) {
+    if (start < cal_frequency0) start = cal_frequency0;
+    if (stop > cal_frequency1) stop = cal_frequency1;
+  } else cal_status &= ~CALSTAT_APPLY;
+#else
   if (slot >= 0) load_properties(slot);
   else cal_status &= ~CALSTAT_APPLY;                 // a calibration for another range would be wrong here: show NO CAL
+#endif
   set_sweep_frequency(ST_START, start);
   set_sweep_frequency(ST_STOP,  stop);
   dt_band = b;

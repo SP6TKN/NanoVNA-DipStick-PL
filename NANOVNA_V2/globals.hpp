@@ -39,7 +39,7 @@ extern complexf measuredFreqDomain[2][SWEEP_POINTS_MAX];
 #endif
 
 // measured data, possibly transformed
-extern complexf measured[2][SWEEP_POINTS_MAX];
+alignas(8) extern complexf measured[2][SWEEP_POINTS_MAX];
 
 enum EcalStates {
 	ECAL_STATE_MEASURING,

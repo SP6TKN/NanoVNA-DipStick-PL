@@ -52,6 +52,12 @@ extern float (*const dt_cal_data)[SWEEP_POINTS_MAX][2] =
 	reinterpret_cast<float (*)[SWEEP_POINTS_MAX][2]>(current_props._cal_data);
 static_assert(sizeof(complexf) == 2 * sizeof(float), "complexf must be two floats");
 
+// The C DipStick modules use float re/im pairs; expose the same storage through
+// one C ABI accessor instead of declaring the C++ object with a second type.
+float (*dt_measured_data(void))[2][SWEEP_POINTS_MAX][2] {
+	return reinterpret_cast<float (*)[2][SWEEP_POINTS_MAX][2]>(measured);
+}
+
 struct dt_current_props { uint8_t _reserved; } dt_cp;
 
 uint8_t  operation_requested;
@@ -225,7 +231,8 @@ static uint16_t xpt_read12(uint8_t ctrl) {                  // one 12-bit conver
 	uint32_t lo = board::xpt2046.spiTransfer(0, 8);
 	return (uint16_t)((((hi << 8) | lo) >> 3) & 0x0fff);
 }
-static int touch_z(void) {
+// A function of its own, even at -Os: tools/emu answers it in place of the panel
+__attribute__((noinline)) static int touch_z(void) {
 	board::xpt2046.spiSetCS(true);
 	int z1 = xpt_read12(0xB0);                              // A = 011: Z1
 	int z2 = xpt_read12(0xC0);                              // A = 100: Z2

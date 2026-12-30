@@ -38,6 +38,7 @@ typedef uint32_t systime_t;       // milliseconds
 #define vna_isinff(x)  isinf(x)
 #define vna_sqrtf(x)   sqrtf(x)
 #define vna_fabsf(x)   fabsf(x)
+#define vna_expf(x)    expf(x)
 #define vna_atan2f     atan2f
 #define VNA_PI 3.14159265358979323846f
 static inline void vna_sincosf(float a, float *sn, float *cs) { a *= 2 * VNA_PI; *sn = sinf(a); *cs = cosf(a); }
@@ -102,7 +103,9 @@ typedef struct {
 } properties_t;
 
 // Live state, shared with the V2 firmware (dt_host.cpp sets the pointers)
-extern float     measured[2][SWEEP_POINTS_MAX][2];   // V2: complexf measured[2][N], same layout
+/* Access the C++ complexf sweep buffer through its guaranteed two-float view. */
+float (*dt_measured_data(void))[2][SWEEP_POINTS_MAX][2];
+#define measured (*dt_measured_data())
 extern uint16_t *const dt_cal_status_ptr;             // -> current_props._cal_status
 extern int16_t  *const dt_sweep_points_ptr;           // -> current_props._sweep_points
 extern float   (*const dt_cal_data)[SWEEP_POINTS_MAX][2];   // -> current_props._cal_data (raw O/S/L)

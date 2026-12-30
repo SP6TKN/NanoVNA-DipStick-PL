@@ -42,7 +42,7 @@ properties_t current_props;
 #ifndef DT_V2
 complexf measuredFreqDomain[2][SWEEP_POINTS_MAX] alignas(8);
 #endif
-complexf measured[2][SWEEP_POINTS_MAX] alignas(8);
+alignas(8) complexf measured[2][SWEEP_POINTS_MAX];
 
 volatile EcalStates ecalState = ECAL_STATE_MEASURING;
 

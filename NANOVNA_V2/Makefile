@@ -4,7 +4,7 @@
 #   make SCREEN=28                   -> build28/NanoVNA-V2_2-2.8inch_DipStick-$(VERSION).bin
 # Needs arm-none-eabi-gcc with newlib, and Python 3 (libopencm3's build uses it).
 # The file is linked to start at 0x08004000, behind the unit's own bootloader, which is never touched.
-VERSION = V2.0.3-test2
+VERSION = V2.1-PL2.1-SAA2N
 
 CC      = arm-none-eabi-gcc
 CXX     = arm-none-eabi-g++
@@ -31,7 +31,7 @@ PANEL   = -DDISPLAY_ST7796 -DDEFAULT_UI_OPTIONS=1
 # DipStick 2.0's features, tried on a real SAA-2N. They are set here and not in a header because
 # dt_screens.c sees only dt_screens.h and they change the screens' shared structures: every file
 # must be built with the same set. DT_CAL_EVERYTHING is left out: its slot is the V2's 1 to 3 GHz.
-DT_FEATURES ?= -DDT_CUSTOM_RANGE -DDT_TUNE_UNCAL -DDT_RES_MARK -DDT_ADVICE_GATE -DDT_S21 -DDT_CHOKE_JIG
+DT_FEATURES ?= -DDT_SWR_COLORS -DDT_CUSTOM_RANGE -DDT_TUNE_UNCAL -DDT_RES_MARK -DDT_ADVICE_GATE -DDT_S21 -DDT_CHOKE_JIG
 endif
 
 # The screen, and the flash layout: five 12 KB calibration slots from 0x08031000.
@@ -47,12 +47,12 @@ INC     = -Idt -I$(DTDIR) -I$(BOARD) -Ihal -I$(OCM3)/include
 # The debug message log (hal/message_log.cpp) is never read on this port: 256 bytes instead of 1 KB.
 DEFS    = $(CONFIG) -DMESSAGELOG_SIZE=256 -DMCULIB_DEVICE_STM32F103 -DSTM32F103 -DSTM32F1 -D_XOPEN_SOURCE=600 \
           -DGD32F3_NOFPU -DGD32F303CC_NOFPU
-FLAGS   = $(ARCH) $(OPT) -g -ffast-math -fstack-protector-strong -ffunction-sections -fdata-sections \
+FLAGS   = $(ARCH) $(OPT) -flto -g -ffast-math -fstack-protector-strong -ffunction-sections -fdata-sections \
           -funsigned-char -fwrapv -fno-delete-null-pointer-checks -fno-strict-aliasing \
-          -Wall -Wno-unused-function -Werror=implicit-fallthrough $(DEFS) $(INC) -MMD -MP
+          -Wall -Wno-unused-function -Werror=implicit-fallthrough -fexec-charset=ISO-8859-2 $(DEFS) $(INC) -MMD -MP
 CXXONLY = -std=c++17 -fno-exceptions -fno-rtti
-LDFLAGS = $(ARCH) -T$(LD) -static -nostartfiles -Wl,--exclude-libs,libssp -Wl,--gc-sections \
-          -Wl,--print-memory-usage -L$(OCM3)/lib
+LDFLAGS = $(ARCH) -flto -T$(LD) -static -nostartfiles -Wl,--exclude-libs,libssp -Wl,--gc-sections \
+          -Wl,--print-memory-usage -Wl,-Map=$(OUT).map -L$(OCM3)/lib
 LDLIBS  = -Wl,--start-group -lgcc -lnosys -Wl,--end-group -lm -lopencm3_gd32f3_nofpu
 
 SRCS    = $(BOARD)/board.cpp usb_serial.cpp Font5x7.c Font7x13b.c command_parser.cpp common.cpp fft.cpp flash.cpp \

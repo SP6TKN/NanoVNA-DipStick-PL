@@ -19,6 +19,10 @@ which also has a [web flasher](https://miertink.github.io/NanoVNA-V2-DipStick/) 
 nor the other way round. The 3" SAA-2 has a different screen again, and the V2 Plus and Plus4 are
 different boards. Neither file works on them.
 
+
+
+> Wydanie polskie w tym archiwum: **DipStick PL 2.1** dla SAA-2N / NanoVNA V2_2 z ekranem 4 cale. Identyfikator wydania jest ustawiany w `Makefile`, `common.hpp` i wspólnym interfejsie DipStick. Wariant 2.8 cala nie jest celem tej paczki.
+
 ## Building
 
 Needs `arm-none-eabi-gcc` with newlib, and Python 3. One library, libopencm3, is a git submodule, so fetch
