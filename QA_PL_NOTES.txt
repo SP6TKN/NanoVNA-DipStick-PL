@@ -1,0 +1,23 @@
+NanoVNA-DipStick 2.0 PL — notatki kontroli jakości
+Data: 2026-12-29
+
+Wykonane:
+- Korekta wybranych polskich komunikatów i etykiet w vna_modules/dt_ui.c oraz dt_screens.c.
+- Zachowano nazwy wzorców kalibracyjnych OPEN, SHORT, LOAD i THRU.
+- Sprawdzono mechanizm tekstu w dt_gfx.c: wejście UTF-8 jest mapowane na wewnętrzne glify 0x85–0x96.
+- Fonty body, body bold, small, small bold i big obejmują glify polskie do 0x96.
+
+Ograniczenie wykryte:
+- dt_font_title kończy się na glifie 0x7A (ASCII 'z'), a dt_font_huge na 0x49.
+  Zatem znaki diakrytyczne w tekście rysowanym fontem dt_font_title nie mają obecnie
+  pełnego pokrycia i mogą zostać zastąpione znakiem '?'. Nie zmieniano generatora fontów
+  ani nie podmieniano kroju, ponieważ w pakiecie źródłowym brakuje plików TTF Atkinson
+  wymaganych do odtworzenia fontów. To wymaga osobnego, kontrolowanego uzupełnienia fontu.
+- Nie wykonano kompilacji ARM: w środowisku nie znaleziono arm-none-eabi-gcc.
+- Nie wykonano testu na fizycznym urządzeniu ani pomiaru wydajności.
+
+Kontrola statyczna:
+- W przejrzanych literałach dt_ui.c i dt_screens.c nie pozostały trafienia z zestawu
+  najczęstszych wykrytych zapisów bez polskich znaków (POWTORZ, WYCZYSC, POROWNAJ,
+  Podlacz, wskazowka, bedzie, przewodow, tytulu itd.).
+- Nie jest to pełny audyt wszystkich ekranów ani potwierdzenie braku ucięć tekstu.
