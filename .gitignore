@@ -1,12 +1,18 @@
-*~
+﻿*~
 .DS_Store
 .dep
 build*
 test
 python
-*.py
 *.ipynb
 TAGS
 .emacs-dirvars
 *png
 NANOVNA_V2/mculib/
+
+# Pliki tworzone podczas kompilacji
+*.o
+*.d
+*.elf
+*.map
+*.hex
